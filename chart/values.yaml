@@ -770,7 +770,9 @@ workers:
       #           value: 100
       #           periodSeconds: 15
 
-      # Query to use for KEDA autoscaling. Must return a single integer
+      # Query to use for KEDA autoscaling. Must return a single integer.
+      # Tasks without an explicit executor (NULL) run on the first configured one. They are left out
+      # only when that is certainly not Celery: no custom executor first and no team executors.
       query: >-
         SELECT ceil(COUNT(*)::decimal / {{ .Values.config.celery.worker_concurrency }})
         FROM task_instance
@@ -784,6 +786,10 @@ workers:
         AND executor IS DISTINCT FROM 'KubernetesExecutor'
         {{- else if contains "airflow.providers.edge3.executors.EdgeExecutor" .Values.executor }}
         AND executor IS DISTINCT FROM 'EdgeExecutor'
+        {{- end }}
+        {{- if regexMatch "^([^:,;=]+:)?([^:,;=]+[.])?(Kubernetes|Local|Edge)Executor(,[^;=]*)?$"
+        .Values.executor }}
+        AND executor IS NOT NULL
         {{- end }}
 
       # Weather to use PGBouncer to connect to the database or not when it is enabled

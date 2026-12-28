@@ -76,6 +76,12 @@ where ``<queue names>`` is a list of queue names used by
 `Celery worker queues <https://airflow.apache.org/docs/apache-airflow-providers-celery/stable/celery_executor.html#queues>`_
 mechanism (with default configuration it has one element ``default``).
 
+When ``executor`` lists several executors, the default query also leaves out tasks that name
+``KubernetesExecutor`` (or ``EdgeExecutor``, if ``KubernetesExecutor`` is not in the list).
+Tasks that name no executor run on the first one in the list. They are left out when that is
+``KubernetesExecutor``, ``LocalExecutor`` or ``EdgeExecutor`` and no team executors are configured,
+and counted otherwise. A custom ``workers.celery.keda.query`` has to do this itself.
+
 .. note::
 
    Set Celery worker concurrency through the Helm Chart value

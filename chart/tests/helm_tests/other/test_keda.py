@@ -172,6 +172,46 @@ class TestKeda:
         assert jmespath.search("spec.triggers[0].metadata.query", docs[0]) == expected_query
 
     @pytest.mark.parametrize(
+        ("executor", "default_tasks_counted"),
+        [
+            # Celery is first
+            ("CeleryExecutor", True),
+            ("CeleryExecutor,KubernetesExecutor", True),
+            ("CeleryExecutor,LocalExecutor", True),
+            ("celery:CeleryExecutor,KubernetesExecutor", True),
+            ("KubernetesExecutor:CeleryExecutor,LocalExecutor", True),
+            ("airflow.providers.celery.executors.celery_executor.CeleryExecutor,KubernetesExecutor", True),
+            # Another Airflow executor is first
+            ("KubernetesExecutor,CeleryExecutor", False),
+            ("LocalExecutor,CeleryExecutor", False),
+            ("LocalExecutor,KubernetesExecutor,CeleryExecutor", False),
+            ("airflow.providers.edge3.executors.EdgeExecutor,CeleryExecutor", False),
+            ("k8s:KubernetesExecutor,CeleryExecutor", False),
+            ("CeleryExecutor:KubernetesExecutor,celery:CeleryExecutor", False),
+            (
+                "airflow.providers.cncf.kubernetes.executors.kubernetes_executor.KubernetesExecutor,CeleryExecutor",
+                False,
+            ),
+            # A custom executor is first, it may be a subclass of CeleryExecutor
+            ("my.module.CustomExecutor,CeleryExecutor", True),
+            ("my.module.MyKubernetesExecutor,CeleryExecutor", True),
+            # A team's default executor may be Celery
+            ("KubernetesExecutor;team1=CeleryExecutor", True),
+            ("KubernetesExecutor,CeleryExecutor;team1=CeleryExecutor", True),
+        ],
+    )
+    def test_keda_query_tasks_without_executor(self, executor, default_tasks_counted):
+        """Tasks that name no executor are left out only if they can't run on Celery."""
+        docs = render_chart(
+            values={"workers": {"celery": {"keda": {"enabled": True}}}, "executor": executor},
+            show_only=["templates/workers/worker-kedaautoscaler.yaml"],
+        )
+        expected_query = self.build_query(executor=executor)
+        if not default_tasks_counted:
+            expected_query += " AND executor IS NOT NULL"
+        assert jmespath.search("spec.triggers[0].metadata.query", docs[0]) == expected_query
+
+    @pytest.mark.parametrize(
         ("workers_values", "kind"),
         [
             ({"celery": {"keda": {"enabled": True}, "persistence": {"enabled": True}}}, "StatefulSet"),
